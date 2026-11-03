@@ -12,7 +12,7 @@ import type { Json } from "@/lib/supabase/database.types";
 const langSchema = z.enum(["en", "ar", "fr"]);
 const studentSchema = z.object({ legal_name: z.string().trim().min(2).max(160), display_name: z.string().trim().min(2).max(100), student_number: z.string().trim().max(40).optional(), date_of_birth: z.string().optional(), lang: langSchema });
 const courseSchema = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,30}$/), category: z.string().trim().min(2).max(60), name_en: z.string().trim().min(2).max(100), name_ar: z.string().trim().min(2).max(100), name_fr: z.string().trim().min(2).max(100), lang: langSchema });
-const classSchema = z.object({ name: z.string().trim().min(2).max(120), course_id: z.uuid(), capacity: z.preprocess((value) => value === "" ? undefined : Number(value), z.number().int().positive().max(500).optional()), staff_member_id: z.string().uuid().optional().or(z.literal("")), weekday: z.preprocess((value) => value === "" ? undefined : Number(value), z.number().int().min(0).max(6).optional()), local_start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal("")), duration_minutes: z.preprocess((value) => value === "" ? undefined : Number(value), z.number().int().min(10).max(240).optional()), timezone: z.string().max(80).optional(), starts_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), lang: langSchema });
+const classSchema = z.object({ name: z.string().trim().min(2).max(120), course_id: z.uuid(), capacity: z.preprocess((value) => value === "" ? undefined : Number(value), z.number().int().positive().max(500).optional()), staff_member_id: z.string().uuid().optional().or(z.literal("")), local_start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal("")), duration_minutes: z.preprocess((value) => value === "" ? undefined : Number(value), z.number().int().min(10).max(240).optional()), timezone: z.string().max(80).optional(), starts_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), lang: langSchema });
 const relationshipSchema = z.object({ guardian_user_id: z.uuid(), student_id: z.uuid(), can_view_academic: z.string().optional(), can_view_financial: z.string().optional(), lang: langSchema });
 const enrollmentSchema = z.object({ student_id: z.uuid(), class_group_id: z.uuid(), lang: langSchema });
 const invoiceSchema = z.object({ billed_to: z.uuid(), student_id: z.string().uuid().optional().or(z.literal("")), description: z.string().trim().min(2).max(160), amount: z.coerce.number().positive().max(10000000), currency: z.string().regex(/^[A-Z]{3}$/), due_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), lang: langSchema });
@@ -108,15 +108,17 @@ export async function createClassAction(formData: FormData): Promise<void> {
   await requireRole(lang, "admin");
   const parsed = classSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) redirect(`/${lang}/portal/admin/classes?error=invalid`);
+  // A class can run on several days a week — one schedule row per weekday.
+  const weekdays = [...new Set(formData.getAll("weekday").map((item) => Number(item)))].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).sort((a, b) => a - b);
   const supabase = await createSupabaseServerClient();
   if (parsed.data.staff_member_id) {
     const { data: staff } = await supabase.from("staff_members").select("user_id,status").eq("id", parsed.data.staff_member_id).maybeSingle();
     const { data: teacherRole } = staff ? await supabase.from("user_roles").select("user_id").eq("user_id", staff.user_id).eq("role", "teacher").is("revoked_at", null).maybeSingle() : { data: null };
     if (!staff || staff.status !== "active" || !teacherRole) redirect(`/${lang}/portal/admin/classes?error=teacher_invalid`);
   }
-  const scheduleValues = [parsed.data.weekday, parsed.data.local_start, parsed.data.duration_minutes, parsed.data.timezone, parsed.data.starts_on];
-  const hasSchedule = scheduleValues.some((item) => item !== undefined && item !== "");
-  if (hasSchedule && (!parsed.data.staff_member_id || parsed.data.weekday === undefined || !parsed.data.local_start || !parsed.data.duration_minutes || !parsed.data.timezone || !parsed.data.starts_on)) redirect(`/${lang}/portal/admin/classes?error=schedule_incomplete`);
+  const scheduleValues = [parsed.data.local_start, parsed.data.duration_minutes, parsed.data.timezone, parsed.data.starts_on];
+  const hasSchedule = weekdays.length > 0 || scheduleValues.some((item) => item !== undefined && item !== "");
+  if (hasSchedule && (!parsed.data.staff_member_id || weekdays.length === 0 || !parsed.data.local_start || !parsed.data.duration_minutes || !parsed.data.timezone || !parsed.data.starts_on)) redirect(`/${lang}/portal/admin/classes?error=schedule_incomplete`);
   const { data: group, error } = await supabase.from("class_groups").insert({ name: parsed.data.name, course_id: parsed.data.course_id, capacity: parsed.data.capacity ?? null, status: hasSchedule ? "active" : "draft" }).select("id").single();
   if (error || !group) redirect(`/${lang}/portal/admin/classes?error=create_failed`);
   if (parsed.data.staff_member_id) {
@@ -124,14 +126,14 @@ export async function createClassAction(formData: FormData): Promise<void> {
     if (assignmentError) { await supabase.from("class_groups").delete().eq("id", group.id); redirect(`/${lang}/portal/admin/classes?error=teacher_assignment_failed`); }
   }
   if (hasSchedule) {
-    const weekday = parsed.data.weekday;
     const localStart = parsed.data.local_start;
     const duration = parsed.data.duration_minutes;
     const timezone = parsed.data.timezone;
     const startsOn = parsed.data.starts_on;
-    if (weekday === undefined || !localStart || duration === undefined || !timezone || !startsOn) { await supabase.from("class_groups").delete().eq("id", group.id); redirect(`/${lang}/portal/admin/classes?error=schedule_incomplete`); }
+    if (weekdays.length === 0 || !localStart || duration === undefined || !timezone || !startsOn) { await supabase.from("class_groups").delete().eq("id", group.id); redirect(`/${lang}/portal/admin/classes?error=schedule_incomplete`); }
     try { new Intl.DateTimeFormat("en", { timeZone: timezone }); } catch { await supabase.from("class_groups").delete().eq("id", group.id); redirect(`/${lang}/portal/admin/classes?error=timezone_invalid`); }
-    const { error: scheduleError } = await supabase.from("schedules").insert({ class_group_id: group.id, weekday, local_start: localStart, duration_minutes: duration, timezone, starts_on: startsOn });
+    const scheduleRows = weekdays.map((weekday) => ({ class_group_id: group.id, weekday, local_start: localStart, duration_minutes: duration, timezone, starts_on: startsOn }));
+    const { error: scheduleError } = await supabase.from("schedules").insert(scheduleRows);
     if (scheduleError) { await supabase.from("class_groups").delete().eq("id", group.id); redirect(`/${lang}/portal/admin/classes?error=schedule_failed`); }
   }
   revalidatePath(`/${lang}/portal/admin/classes`);
@@ -385,6 +387,18 @@ export async function recordManualPaymentAction(formData: FormData): Promise<voi
   await db.from("audit_logs").insert({ actor_id: actor.user.id, action: "manual_payment_recorded", target_table: "invoices", target_id: invoice.id, safe_details: { provider: "manual", amount_minor: amountMinor } });
   revalidatePath(`/${lang}/portal/admin/payments`);
   redirect(`/${lang}/portal/admin/payments?payment=recorded`);
+}
+
+export async function updateEnquiryStatusAction(formData: FormData): Promise<void> {
+  const lang = langSchema.safeParse(value(formData, "lang")).data ?? "en";
+  const actor = await requireRole(lang, "admin");
+  const parsed = z.object({ id: z.uuid(), status: z.enum(["new", "contacted", "enrolled", "archived"]) }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect(`/${lang}/portal/admin/enquiries?error=invalid`);
+  const db = await createSupabaseServerClient();
+  const { error } = await db.from("enrollment_requests").update({ status: parsed.data.status, handled_by: actor.user.id, handled_at: new Date().toISOString() }).eq("id", parsed.data.id);
+  if (error) redirect(`/${lang}/portal/admin/enquiries?error=save_failed`);
+  revalidatePath(`/${lang}/portal/admin/enquiries`);
+  redirect(`/${lang}/portal/admin/enquiries?saved=1`);
 }
 
 export async function saveSettingAction(formData: FormData): Promise<void> {

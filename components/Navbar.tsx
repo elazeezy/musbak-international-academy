@@ -429,15 +429,24 @@ export function Navbar() {
           {/* Language */}
           <LangSwitcher />
 
+          {/* Login (portal) */}
           <Link
             href={`/${lang}/portal`}
-            className="flex min-h-11 items-center justify-center rounded-full bg-[#35B8FF] px-2.5 text-[11px] font-bold text-[#001A3F] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF] min-[380px]:px-3.5 sm:px-4"
+            className="flex min-h-11 items-center justify-center rounded-full border border-white/20 bg-white/[0.04] px-2.5 text-[11px] font-semibold text-white/90 transition-colors hover:border-white/40 hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF] min-[380px]:px-3.5 sm:px-4"
           >
             <span className="hidden min-[380px]:inline">{t.nav.signIn}</span>
             <span className="min-[380px]:hidden">{lang === "ar" ? "دخول" : lang === "fr" ? "Entrer" : "Login"}</span>
           </Link>
 
-          {/* Primary CTA */}
+          {/* Register (join) */}
+          <Link
+            href={`/${lang}/register`}
+            className="hidden min-h-11 items-center justify-center rounded-full bg-white px-3.5 text-[11px] font-bold text-[#001A3F] transition-colors hover:bg-[#EAF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF] min-[380px]:flex sm:px-4 sm:text-[12px]"
+          >
+            {t.nav.register}
+          </Link>
+
+          {/* Primary CTA — Book a Free Trial */}
           <a
             href={waLink(t.wa.trial)}
             target="_blank"
@@ -579,6 +588,9 @@ export function Navbar() {
               <span className="text-xs font-medium text-white/60">{t.nav.switchLang}</span>
               <LangSwitcher />
             </div>
+            <Link href={`/${lang}/register`} onClick={() => setOpen(false)} className="flex min-h-12 items-center justify-center rounded-full bg-white px-5 text-sm font-bold text-[#001A3F] transition hover:bg-[#EAF6FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF]">
+              {t.nav.register}
+            </Link>
             <Link href={`/${lang}/portal`} onClick={() => setOpen(false)} className="flex min-h-12 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#35B8FF]">
               {t.nav.signIn}
             </Link>

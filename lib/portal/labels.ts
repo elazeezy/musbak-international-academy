@@ -12,6 +12,7 @@ export function portalSections(role: Role, lang: "en" | "ar" | "fr"): PortalSect
   const sections: Record<Role, PortalSection[]> = {
     admin: [
       { href: "/portal/admin", en: "Overview", ar: "نظرة عامة", fr: "Vue d’ensemble" },
+      { href: "/portal/admin/enquiries", en: "Enquiries", ar: "طلبات التسجيل", fr: "Demandes" },
       { href: "/portal/admin/students", en: "Students", ar: "الطلاب", fr: "Élèves" },
       { href: "/portal/admin/guardians", en: "Parents & guardians", ar: "أولياء الأمور", fr: "Parents et tuteurs" },
       { href: "/portal/admin/staff", en: "Teachers & staff", ar: "المعلمون والموظفون", fr: "Équipe" },
@@ -46,8 +47,10 @@ export function portalSections(role: Role, lang: "en" | "ar" | "fr"): PortalSect
     adult_student: [
       { href: "/portal/student", en: "My learning", ar: "تعلمي", fr: "Mon apprentissage" },
       { href: "/portal/student/schedule", en: "My schedule", ar: "جدولي", fr: "Mon planning" },
+      { href: "/portal/student/attendance", en: "Attendance", ar: "الحضور", fr: "Présence" },
       { href: "/portal/student/assignments", en: "Assignments", ar: "الواجبات", fr: "Devoirs" },
       { href: "/portal/student/progress", en: "My progress", ar: "تقدمي", fr: "Mes progrès" },
+      { href: "/portal/student/payments", en: "Payments", ar: "المدفوعات", fr: "Paiements" },
       { href: "/portal/student/materials", en: "Learning materials", ar: "مواد التعلم", fr: "Ressources pédagogiques" },
       { href: "/portal/messages", en: "Messages", ar: "الرسائل", fr: "Messages" },
     ],

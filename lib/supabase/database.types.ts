@@ -45,6 +45,7 @@ export type Database = {
       files: Table<{ id: string; bucket: string; object_path: string; uploaded_by: string; purpose: string; mime_type: string; size_bytes: number; created_at: string }>;
       audit_logs: Table<{ id: number; actor_id: string | null; action: string; target_table: string; target_id: string | null; safe_details: Json; created_at: string }>;
       system_settings: Table<{ key: string; value: Json; updated_by: string | null; updated_at: string }>;
+      enrollment_requests: Table<{ id: string; full_name: string; email: string; phone: string | null; country: string | null; timezone: string | null; student_type: "self" | "child" | "other"; age_group: string | null; course_ids: string[]; course_labels: string; preferred_days: number[]; preferred_time: string | null; message: string | null; locale: "en" | "ar" | "fr"; status: "new" | "contacted" | "enrolled" | "archived"; created_at: string; handled_by: string | null; handled_at: string | null }>;
     };
     Views: Record<string, never>;
     Functions: {

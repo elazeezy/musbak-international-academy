@@ -87,7 +87,11 @@ export async function getPortalRecords(role: Role, userId: string, section: stri
     const people = new Map(students.map((item) => [item.id, item.name]));
     records = (data ?? []).map((item) => ({ id: item.id, title: `${people.get(item.student_id) ?? "Student"} · ${item.skill}`, detail: `${item.note}${item.score !== null ? ` · ${item.score}%` : ""}`, created_at: item.created_at }));
   } else if (section === "payments") {
-    const request = role === "parent" && studentIds.length ? db.from("invoices").select("id,invoice_number,total_minor,currency,status,due_at,student_id").in("student_id", studentIds).order("created_at", { ascending: false }).limit(100) : null;
+    const request = role === "parent" && studentIds.length
+      ? db.from("invoices").select("id,invoice_number,total_minor,currency,status,due_at,student_id").in("student_id", studentIds).order("created_at", { ascending: false }).limit(100)
+      : role === "adult_student"
+        ? db.from("invoices").select("id,invoice_number,total_minor,currency,status,due_at,student_id").eq("billed_to", userId).order("created_at", { ascending: false }).limit(100)
+        : null;
     const { data, error } = request ? await request : { data: [], error: null };
     if (error) return { records, classes, students, selectedChild, error: error.message };
     const people = new Map(students.map((item) => [item.id, item.name]));

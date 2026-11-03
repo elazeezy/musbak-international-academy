@@ -36,7 +36,8 @@ export const en = {
     openMenu: "Open menu",
     closeMenu: "Close menu",
     switchLang: "Switch language",
-    signIn: "Sign in",
+    signIn: "Login",
+    register: "Register",
   },
   wa: {
     general:
@@ -593,6 +594,7 @@ export const ar: Dict = {
     closeMenu: "إغلاق القائمة",
     switchLang: "تغيير اللغة",
     signIn: "تسجيل الدخول",
+    register: "سجّل الآن",
   },
   wa: {
     general: "السلام عليكم، أود معرفة المزيد عن أكاديمية مسباق العالمية.",
@@ -1142,6 +1144,7 @@ export const fr: Dict = {
     closeMenu: "Fermer le menu",
     switchLang: "Changer de langue",
     signIn: "Connexion",
+    register: "S’inscrire",
   },
   wa: {
     general:
