@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useLang } from "@/lib/i18n";
 
 type MediaTile = {
@@ -33,6 +33,14 @@ function PlayIcon() {
         fill="currentColor"
         stroke="none"
       />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+      <path d="M6 6l12 12M18 6 6 18" />
     </svg>
   );
 }
@@ -113,31 +121,29 @@ function VideoTile({
   src,
   label,
   className,
+  captions,
+  onOpen,
   featured = false,
 }: {
   src: string;
   label: string;
   className: string;
+  captions: { featured: string; action: string; play: string };
+  onOpen: () => void;
   featured?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
 
-  const toggleVideo = async () => {
-    if (!videoRef.current) return;
-
-    if (videoRef.current.paused) {
-      try {
-        await videoRef.current.play();
-        setPlaying(true);
-      } catch {
-        setPlaying(false);
-      }
-    } else {
-      videoRef.current.pause();
-      setPlaying(false);
-    }
-  };
+  // The tile is a silent, looping preview. React does not reliably set the `muted`
+  // DOM *property* from the JSX attribute, and browsers only autoplay a video they
+  // can see is muted — so force it on mount and nudge playback. The actual viewing
+  // (with sound + controls) happens in the lightbox opened by the play button.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = true;
+    video.play().catch(() => { /* autoplay may be blocked; the preview stays on its first frame */ });
+  }, []);
 
   return (
     <motion.figure
@@ -149,43 +155,44 @@ function VideoTile({
         ease: [0.22, 1, 0.36, 1],
       }}
       whileHover={{ y: -5 }}
-      className={`group relative overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_14px_45px_rgba(0,50,90,0.08)] ${className}`}
+      className={`group relative overflow-hidden rounded-[24px] border border-white/70 bg-[#001A3F] shadow-[0_14px_45px_rgba(0,50,90,0.08)] ${className}`}
     >
       <video
         ref={videoRef}
         src={src}
         playsInline
         muted
-        preload="metadata"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        autoPlay
+        loop
+        preload="auto"
+        aria-hidden="true"
         className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.035]"
       />
 
       {/* Video readability layer */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#001A3F]/55 via-transparent to-[#001A3F]/5" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#001A3F]/55 via-transparent to-[#001A3F]/5" />
 
-      {/* Play button */}
+      {/* Whole tile opens the full player (with sound) */}
       <button
         type="button"
-        onClick={toggleVideo}
-        aria-label={playing ? `Pause ${label}` : `Play ${label}`}
-        className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/80 bg-white/90 text-[#07518B] shadow-[0_12px_35px_rgba(0,35,70,0.22)] backdrop-blur-md transition-all duration-300 ${
-          featured ? "h-16 w-16" : "h-12 w-12"
-        } ${
-          playing
-            ? "scale-90 opacity-0 group-hover:scale-100 group-hover:opacity-100"
-            : "scale-100"
-        }`}
+        onClick={onOpen}
+        aria-label={`${captions.play}: ${label}`}
+        className="absolute inset-0 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF]"
       >
-        <PlayIcon />
+        <span
+          className={`flex items-center justify-center rounded-full border border-white/80 bg-white/90 text-[#07518B] shadow-[0_12px_35px_rgba(0,35,70,0.22)] backdrop-blur-md transition-transform duration-300 group-hover:scale-105 ${
+            featured ? "h-16 w-16" : "h-12 w-12"
+          }`}
+        >
+          <PlayIcon />
+        </span>
       </button>
 
       {/* Label */}
-      <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-5 text-white">
+      <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-5 text-white">
         <div>
           <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-white/70">
-            {featured ? "Featured video" : "Learning in action"}
+            {featured ? captions.featured : captions.action}
           </p>
           <p className="mt-1 text-sm font-semibold">{label}</p>
         </div>
@@ -195,6 +202,74 @@ function VideoTile({
         </div>
       </figcaption>
     </motion.figure>
+  );
+}
+
+function VideoLightbox({
+  src,
+  label,
+  closeLabel,
+  onClose,
+}: {
+  src: string;
+  label: string;
+  closeLabel: string;
+  onClose: () => void;
+}) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onClose]);
+
+  return (
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#000814]/95 p-4 backdrop-blur-md sm:p-8"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.97 }}
+        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        className="relative w-full max-w-5xl overflow-hidden rounded-[20px] bg-black shadow-[0_40px_120px_rgba(0,0,0,0.5)] sm:rounded-[28px]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {/* Fresh element with sound on: controls + autoPlay, not muted */}
+        <video
+          src={src}
+          controls
+          autoPlay
+          playsInline
+          className="max-h-[82vh] w-full bg-black object-contain"
+        />
+        <button
+          type="button"
+          ref={closeRef}
+          onClick={onClose}
+          aria-label={closeLabel}
+          className="absolute end-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF]"
+        >
+          <CloseIcon />
+        </button>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -273,6 +348,14 @@ export function ProofMosaic() {
   const proof = t.landing.proof;
 
   const isArabic = lang === "ar";
+
+  const [activeVideo, setActiveVideo] = useState<{ src: string; label: string } | null>(null);
+
+  const videoCaptions = isArabic
+    ? { featured: "فيديو مميز", action: "التعلّم أثناء العمل", play: "تشغيل الفيديو", close: "إغلاق الفيديو" }
+    : lang === "fr"
+      ? { featured: "Vidéo à la une", action: "L’apprentissage en action", play: "Lire la vidéo", close: "Fermer la vidéo" }
+      : { featured: "Featured video", action: "Learning in action", play: "Play video", close: "Close video" };
 
   /*
    * ============================================================
@@ -392,8 +475,12 @@ export function ProofMosaic() {
               {proof.sub}
             </p>
 
-            <a
-              href="#inside-musbak-media"
+            <button
+              type="button"
+              onClick={() => {
+                const firstVideo = media.find((tile) => tile.type === "video" && tile.src);
+                if (firstVideo?.src) setActiveVideo({ src: firstVideo.src, label: firstVideo.label });
+              }}
               className="mt-5 inline-flex min-h-11 w-fit items-center gap-3 rounded-full bg-[#001A3F] px-5 py-3 text-xs font-bold text-white shadow-[0_10px_30px_rgba(0,26,63,0.16)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#07518B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF]"
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10">
@@ -409,7 +496,7 @@ export function ProofMosaic() {
               </span>
 
               <ArrowIcon />
-            </a>
+            </button>
           </motion.div>
         </div>
 
@@ -429,6 +516,8 @@ export function ProofMosaic() {
                   src={tile.src}
                   label={tile.label}
                   className={tile.className}
+                  captions={videoCaptions}
+                  onOpen={() => setActiveVideo({ src: tile.src!, label: tile.label })}
                   featured={tile.accent === "featured"}
                 />
               );
@@ -480,6 +569,18 @@ export function ProofMosaic() {
           <span className="h-px w-10 bg-[#C8E0EE]" />
         </motion.div>
       </div>
+
+      {/* Fullscreen player with sound + controls */}
+      <AnimatePresence>
+        {activeVideo && (
+          <VideoLightbox
+            src={activeVideo.src}
+            label={activeVideo.label}
+            closeLabel={videoCaptions.close}
+            onClose={() => setActiveVideo(null)}
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }

@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, CalendarCheck2, UsersRound } from "lucide-react";
 import { z } from "zod";
-import { updateStudentProfileAction } from "@/app/actions/admin";
 import { requireRole } from "@/lib/auth/server";
 import { isLang } from "@/lib/dictionaries";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Notice, PageHeading } from "@/components/portal/PortalShell";
+import { ApiForm } from "@/components/portal/ApiForm";
 
 const copy = {
   en: { back: "All students", details: "Student details", legal: "Legal name", dob: "Date of birth", number: "Student number", preferred: "Preferred name", language: "Preferred language", timezone: "Time zone", status: "Enrollment status", save: "Save changes", classes: "Enrolled classes", guardians: "Guardians", manage: "Manage", attendance: "Recent attendance", progress: "Recent progress", noClasses: "No active class enrollments.", noGuardians: "No guardians linked yet.", noAttendance: "No attendance records yet.", noProgress: "No progress updates yet.", active: "Active", inactive: "Inactive", archived: "Archived", academic: "Academic access", finance: "Financial access", saved: "Student profile updated.", failed: "Could not save the profile. Check the details and try again.", timezoneError: "Enter a valid IANA time zone, such as Asia/Riyadh.", statusLabel: "Status" },
@@ -59,7 +59,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     {search.error === "timezone_invalid" ? <div className="mb-5"><Notice tone="red">{text.timezoneError}</Notice></div> : search.error && <div className="mb-5"><Notice tone="red">{text.failed}</Notice></div>}
     {(privateDetails.error || guardianLinks.error || enrollments.error || attendance.error || progress.error) && <div className="mb-5"><Notice tone="amber">Some profile information could not be loaded.</Notice></div>}
 
-    <form action={updateStudentProfileAction} className="grid gap-x-6 gap-y-4 border-y border-[#DCEAF1] bg-white px-4 py-5 sm:grid-cols-2 sm:px-6">
+    <ApiForm endpoint="/api/admin" op="updateStudentProfile" className="grid gap-x-6 gap-y-4 border-y border-[#DCEAF1] bg-white px-4 py-5 sm:grid-cols-2 sm:px-6">
       <input type="hidden" name="lang" value={lang}/><input type="hidden" name="student_id" value={student.id}/>
       <h2 className="text-base font-bold sm:col-span-2">{text.details}</h2>
       <label className="text-xs font-semibold text-[#526F81]">{text.preferred}<input name="display_name" required minLength={2} maxLength={100} defaultValue={student.display_name} className={inputClass}/></label>
@@ -68,7 +68,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       <label className="text-xs font-semibold text-[#526F81]">{text.timezone}<input name="timezone" required maxLength={80} defaultValue={student.timezone} className={inputClass}/></label>
       <label className="text-xs font-semibold text-[#526F81]">{text.status}<select name="status" defaultValue={student.status} className={inputClass}><option value="active">{text.active}</option><option value="inactive">{text.inactive}</option><option value="archived">{text.archived}</option></select></label>
       <div className="flex items-end sm:col-span-2"><button className="min-h-11 rounded-xl bg-[#001A3F] px-5 text-sm font-bold text-white transition hover:bg-[#06274D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35B8FF]">{text.save}</button></div>
-    </form>
+    </ApiForm>
 
     <section className="mt-8 grid gap-x-8 gap-y-8 lg:grid-cols-2">
       <div className={sectionClass}><div className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-[#1680B9]" aria-hidden="true"/><h2 className="font-bold">{text.classes}</h2></div>{enrollmentsData.length ? <ul className="mt-3 divide-y divide-[#E7F0F4]">{enrollmentsData.map((enrollment) => <li key={enrollment.id} className="flex items-center justify-between gap-3 py-3"><span className="min-w-0"><span className="block truncate text-sm font-semibold">{groupNames.get(enrollment.class_group_id) ?? "Class"}</span><time dateTime={enrollment.enrolled_at} className="mt-1 block text-xs text-[#718A9A]">{new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(new Date(enrollment.enrolled_at))}</time></span><span className="text-xs font-semibold text-[#607C8E]">{enrollment.status}</span></li>)}</ul> : <p className="py-4 text-sm text-[#718A9A]">{text.noClasses}</p>}</div>

@@ -1,12 +1,20 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServerClientReadOnly } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Role } from "@/lib/supabase/database.types";
 
-export async function getCurrentActor() {
+// Deduped per request with React cache(): the portal layout AND the page both
+// resolve the actor, but a Server Component cannot persist a rotated refresh
+// token (cookie writes are swallowed there). Two getUser() calls would each try
+// to rotate the single-use refresh token — the second re-sending the token the
+// first already consumed — which, on the GET right after a Server Action
+// redirect, fails and bounces the user to /login. cache() collapses them to one
+// getUser() per request, so there is at most one rotation and no double-spend.
+export const getCurrentActor = cache(async function getCurrentActor() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)) return null;
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClientReadOnly();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return null;
   // This server-only lookup is scoped to the Auth user verified above. Portal
@@ -18,7 +26,7 @@ export async function getCurrentActor() {
   ]);
   if (!profile || profile.status !== "active") return null;
   return { user, profile, roles: (assignments ?? []).map((item) => item.role) };
-}
+});
 
 export async function requireRole(lang: string, role: Role) {
   const actor = await getCurrentActor();

@@ -1,33 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { generateUpcomingSessions } from "@/lib/portal/sessions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-type LocalParts = { year: number; month: number; day: number; hour: number; minute: number; weekday: number };
-function partsAt(timestamp: number, timezone: string): LocalParts {
-  const values = new Intl.DateTimeFormat("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" }).formatToParts(timestamp);
-  const part = (type: Intl.DateTimeFormatPartTypes) => values.find((item) => item.type === type)?.value ?? "0";
-  const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  return { year: Number(part("year")), month: Number(part("month")), day: Number(part("day")), hour: Number(part("hour")), minute: Number(part("minute")), weekday: weekdays[part("weekday")] ?? 0 };
-}
-
-function localTimeToEpoch(date: string, localTime: string, timezone: string): number | null {
-  const [year, month, day] = date.split("-").map(Number);
-  const [hour, minute] = localTime.slice(0, 5).split(":").map(Number);
-  const target = Date.UTC(year, month - 1, day, hour, minute);
-  let candidate = target;
-  for (let count = 0; count < 4; count += 1) {
-    const actual = partsAt(candidate, timezone);
-    const actualAsUtc = Date.UTC(actual.year, actual.month - 1, actual.day, actual.hour, actual.minute);
-    const difference = target - actualAsUtc;
-    if (difference === 0) break;
-    candidate += difference;
-  }
-  const verify = partsAt(candidate, timezone);
-  return verify.year === year && verify.month === month && verify.day === day && verify.hour === hour && verify.minute === minute ? candidate : null;
-}
 
 function authorized(request: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -83,31 +60,7 @@ export async function GET(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   const now = new Date();
   const sessionsEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  const { data: schedules, error: schedulesError } = await admin.from("schedules").select("id,class_group_id,weekday,local_start,duration_minutes,timezone,starts_on,ends_on").eq("active", true);
-  if (schedulesError) return NextResponse.json({ error: "Could not read class schedules." }, { status: 500 });
-  const { data: groups } = await admin.from("class_groups").select("id").eq("status", "active");
-  const activeGroups = new Set((groups ?? []).map((group) => group.id));
-  const generatedByTime = new Map<string, { class_group_id: string; starts_at: string; ends_at: string }>();
-  for (const schedule of schedules ?? []) {
-    if (!activeGroups.has(schedule.class_group_id)) continue;
-    let localToday: LocalParts;
-    try { localToday = partsAt(now.getTime(), schedule.timezone); } catch { continue; }
-    const base = Date.UTC(localToday.year, localToday.month - 1, localToday.day);
-    for (let offset = 0; offset < 14; offset += 1) {
-      const date = new Date(base + offset * 86400000);
-      const dateString = date.toISOString().slice(0, 10);
-      const weekday = date.getUTCDay();
-      if (weekday !== schedule.weekday || dateString < schedule.starts_on || (schedule.ends_on && dateString > schedule.ends_on)) continue;
-      const timestamp = localTimeToEpoch(dateString, schedule.local_start, schedule.timezone);
-      if (timestamp === null || timestamp <= now.getTime()) continue;
-      const startsAt = new Date(timestamp).toISOString();
-      generatedByTime.set(`${schedule.class_group_id}:${startsAt}`, { class_group_id: schedule.class_group_id, starts_at: startsAt, ends_at: new Date(timestamp + schedule.duration_minutes * 60000).toISOString() });
-    }
-  }
-  const generated = [...generatedByTime.values()];
-  for (let start = 0; start < generated.length; start += 500) {
-    await admin.from("class_sessions").upsert(generated.slice(start, start + 500), { onConflict: "class_group_id,starts_at", ignoreDuplicates: true });
-  }
+  const sessionsCreated = await generateUpcomingSessions(admin, { days: 14 });
 
   const { data: upcoming } = await admin.from("class_sessions").select("id,class_group_id").gte("starts_at", now.toISOString()).lte("starts_at", sessionsEnd.toISOString()).eq("status", "scheduled").limit(500);
   let reminders = 0;
@@ -132,5 +85,5 @@ export async function GET(request: NextRequest) {
     const submitted = new Set((submissions ?? []).map((item) => item.student_id));
     reminders += await notifyLearners(admin, (enrollments ?? []).map((item) => item.student_id).filter((id) => !submitted.has(id)), "ASSIGNMENT_MISSED", assignment.id, "/portal/assignments");
   }
-  return NextResponse.json({ sessionsCreated: generated.length, remindersCreated: reminders });
+  return NextResponse.json({ sessionsCreated, remindersCreated: reminders });
 }

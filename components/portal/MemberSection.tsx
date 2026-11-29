@@ -2,7 +2,9 @@ import Link from "next/link";
 import { CalendarClock, ClipboardCheck, FileText } from "lucide-react";
 import type { Role } from "@/lib/supabase/database.types";
 import { getPortalRecords } from "@/lib/portal/resources";
+import { generateUpcomingSessions } from "@/lib/portal/sessions";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { AssignmentComposer, AttendanceButtons, GradeSubmission, ProgressComposer } from "./TeacherActions";
 import { MaterialDownloadButton, MaterialUpload } from "./MaterialUpload";
 import { Notice, PageHeading } from "./PortalShell";
@@ -63,6 +65,9 @@ function RecordList({ records, lang, materials = false }: { records: { id: strin
 async function TeacherAttendance({ lang, groups, students }: { lang: "en" | "ar" | "fr"; groups: { id: string; name: string }[]; students: { id: string; name: string }[] }) {
   const db = await createSupabaseServerClient();
   const groupIds = groups.map((group) => group.id);
+  // Safety net: make sure upcoming sessions exist for these classes even if the
+  // daily cron has not run yet (e.g. just after a class was created, or in dev).
+  if (groupIds.length) { try { await generateUpcomingSessions(createSupabaseAdminClient(), { groupIds }); } catch { /* best effort */ } }
   const now = new Date(); const since = new Date(now.getTime() - 7 * 86400000).toISOString(); const until = new Date(now.getTime() + 14 * 86400000).toISOString();
   const { data: sessions, error } = groupIds.length ? await db.from("class_sessions").select("id,class_group_id,starts_at,ends_at").in("class_group_id", groupIds).gte("starts_at", since).lte("starts_at", until).eq("status", "scheduled").order("starts_at").limit(30) : { data: [], error: null };
   const sessionIds = (sessions ?? []).map((session) => session.id);
